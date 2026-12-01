@@ -1,6 +1,6 @@
 {
   "name": "voteflow",
-  "version": "9.1.2",
+  "version": "9.1.3",
   "private": true,
   "description": "VoteFlow — браузерное расширение для автоматического голосования на рейтингах игровых серверов",
   "license": "MIT",
