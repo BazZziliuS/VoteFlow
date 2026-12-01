@@ -123,34 +123,44 @@ async function activatePromo() {
     const findButton = (text, root = document) =>
         Array.from(root.querySelectorAll('button')).find(btn => btn.textContent.includes(text) && isVisibleElement(btn))
 
-    // Кнопка баланса с иконкой BC открывает окно пополнения с вкладкой «Промокод»
-    let bcButton = null
-    for (let i = 0; i < 20 && !bcButton; i++) {
-        bcButton = Array.from(document.querySelectorAll('button')).find(
-            btn => btn.querySelector('img[alt="BC"]') && isVisibleElement(btn),
+    // Балансы в шапке — кнопки-числа, открывающие окна (data-slot="dialog-trigger"); иконки у них SVG без
+    // подписей, поэтому открываем по очереди, пока не появится окно пополнения с вкладкой «Промокод»
+    const findPromoTab = () =>
+        Array.from(document.querySelectorAll('[role="dialog"] [role="tab"]')).find(tab =>
+            tab.textContent.includes('Промокод'),
         )
-        if (!bcButton) await wait(500)
+    let balanceButtons = []
+    for (let i = 0; i < 20 && !balanceButtons.length; i++) {
+        balanceButtons = Array.from(document.querySelectorAll('button[aria-haspopup="dialog"]')).filter(
+            btn => /^[\d\s.,]+$/.test(btn.textContent.trim()) && isVisibleElement(btn),
+        )
+        if (!balanceButtons.length) await wait(500)
     }
-    if (!bcButton) {
-        // Без входа кнопки баланса нет — предлагаем войти
+    if (!balanceButtons.length) {
+        // Без входа кнопок баланса нет — предлагаем войти
         if (findButton('Войти')) {
             chrome.runtime.sendMessage({message: 'Войдите на bloodrust.com через Steam, чтобы активировать промокод'})
         } else {
-            chrome.runtime.sendMessage({errorVoteNoElement: 'Не найдена кнопка баланса BC'})
+            chrome.runtime.sendMessage({errorVoteNoElement: 'Не найдена кнопка баланса в шапке сайта'})
         }
         return
     }
-    bcButton.click()
 
     let promoTab = null
-    for (let i = 0; i < 10 && !promoTab; i++) {
-        await wait(300)
-        promoTab = Array.from(document.querySelectorAll('[role="tab"]')).find(tab =>
-            tab.textContent.includes('Промокод'),
-        )
+    // С конца: окно пополнения сейчас открывает последняя кнопка баланса
+    for (const button of balanceButtons.reverse()) {
+        button.click()
+        for (let i = 0; i < 10 && !promoTab; i++) {
+            await wait(300)
+            promoTab = findPromoTab()
+        }
+        if (promoTab) break
+        // Не то окно — закрываем и пробуем следующую кнопку
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        await wait(500)
     }
     if (!promoTab) {
-        chrome.runtime.sendMessage({errorVoteNoElement: 'Не найдена вкладка «Промокод»'})
+        chrome.runtime.sendMessage({errorVoteNoElement: 'Не найдена вкладка «Промокод» в окне баланса'})
         return
     }
     promoTab.click()
