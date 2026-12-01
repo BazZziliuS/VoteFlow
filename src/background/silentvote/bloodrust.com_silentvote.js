@@ -207,14 +207,6 @@ self['silentVote_bloodrust.com'] = async function (project) {
             return
         }
 
-        // Step 3: Send promo code to content script
-        console.log('[bloodrust.com-silent] Промокод найден, отправка в content script:', promoCode)
-
-        // Store promo code in silentResponseBody so content script can use it
-        silentResponseBody['bloodrust.com'] = {
-            promoCode: promoCode,
-        }
-
         // Save used promo code
         usedPromoCodes.push(promoCode)
         // Keep only last 50 promo codes
@@ -227,7 +219,9 @@ self['silentVote_bloodrust.com'] = async function (project) {
             console.log('[bloodrust.com-silent] Не удалось сохранить промокод в историю')
         }
 
-        endVote({silentVote: true}, null, project)
+        // Step 3: активация на сайте — промокод передаётся скрипту сайта в адресе вкладки
+        console.log('[bloodrust.com-silent] Открываем вкладку для активации промокода:', promoCode)
+        await continueSilentVoteInTab(project, 'https://bloodrust.com/home#voteflow-promo=' + promoCode)
     } catch (error) {
         console.error('[bloodrust.com-silent] Критическая ошибка:', error)
         endVote({message: 'Ошибка: ' + error.message}, null, project)

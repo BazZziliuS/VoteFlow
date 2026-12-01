@@ -89,7 +89,7 @@ Content scripts communicate with background via:
 - `{errorVoteNoElement: message}` - element not found error
 - `{message: text}` - general status message
 - `{message: text, stopVoting: true}` - the site detected automation and threatens an account ban: the project stops (`time = Infinity`, no alarm, shown as «Остановлено») until the user restarts it. `isAutomationWarning(text)` in api.js detects such texts; intercepted `alert`s are checked automatically. Never work around a site's anti-automation checks
-- `{silentVote: true}` - silent vote completed, will open tab for actual voting
+- Silent vote that only prepares data and must finish on the site calls `continueSilentVoteInTab(project, url)` (background.js): it opens `url` in a tab and the site script finishes the vote with its own message (example: bloodrust.com promo code passed as `#voteflow-promo=CODE`). There is no `{silentVote: true}` result
 
 ## Adding Support for New Sites
 
@@ -153,7 +153,7 @@ self['silentVote_example.com'] = async function (project) {
     })
 
     if (response.ok) {
-        endVote({silentVote: true}, null, project)
+        endVote({successfully: true}, null, project)
     } else {
         endVote({message: 'Vote failed'}, null, project)
     }

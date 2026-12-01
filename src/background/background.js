@@ -262,29 +262,49 @@ async function openVoteWindow(project, opened) {
         result = await promiseWindow
         if (result === false) return
 
-        const url = allProjects[project.rating].voteURL(project)
-
-        const tab = await tryOpenTab(
-            {
-                url,
-                active: settings.disabledFocusedTab || Boolean(allProjects[project.rating].focusedTab?.(project)),
-            },
-            project,
-            0,
-        )
-        if (tab == null) return
-        openedProjects.set(tab.id, opened)
-        openedProjects.delete('start_' + project.key)
-        db.put('other', openedProjects, 'openedProjects')
-
-        // Группировка вкладки
-        if (!notSupportedGroupTabs) {
-            const result = await handleTabGrouping(tab, groupId, promiseGroup, project, chrome.i18n.getMessage)
-            groupId = result.groupId
-            promiseGroup = result.promiseGroup
-            notSupportedGroupTabs = result.notSupported
-        }
+        await openVoteTab(project, opened, 'start_' + project.key, allProjects[project.rating].voteURL(project))
     }
+}
+
+/**
+ * Открывает вкладку голосования и переносит на неё запись openedProjects (ключ prevKey → id вкладки)
+ */
+async function openVoteTab(project, opened, prevKey, url) {
+    const tab = await tryOpenTab(
+        {
+            url,
+            active: settings.disabledFocusedTab || Boolean(allProjects[project.rating].focusedTab?.(project)),
+        },
+        project,
+        0,
+    )
+    if (tab == null) return
+    openedProjects.set(tab.id, opened)
+    openedProjects.delete(prevKey)
+    db.put('other', openedProjects, 'openedProjects')
+
+    // Группировка вкладки
+    if (!notSupportedGroupTabs) {
+        const result = await handleTabGrouping(tab, groupId, promiseGroup, project, chrome.i18n.getMessage)
+        groupId = result.groupId
+        promiseGroup = result.promiseGroup
+        notSupportedGroupTabs = result.notSupported
+    }
+}
+
+/**
+ * Silent vote подготовил данные, а само действие нужно сделать на сайте: открывает вкладку url,
+ * дальше голосование ведёт скрипт сайта (src/content/sites/DOMAIN.js) и завершает его своим сообщением
+ */
+async function continueSilentVoteInTab(project, url) {
+    const opened = openedProjects.get('background_' + project.key)
+    if (!opened) return
+    let result = await promiseWindow
+    if (result === false) return
+    promiseWindow = checkWindow(project)
+    result = await promiseWindow
+    if (result === false) return
+    await openVoteTab(project, opened, 'background_' + project.key, url)
 }
 
 // Функции checkWindow и groupTabs перенесены в utils/tab-manager.js
