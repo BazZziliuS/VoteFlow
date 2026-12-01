@@ -1369,6 +1369,19 @@ const allProjects = {
             'https://*.telegram.org/*',
         ],
     },
+    // Ежедневные бонусы личного кабинета (+эмеральды за привязанные VK и Telegram) — все карточки за один заход
+    'sidemc.net': {
+        pageURL: () => 'https://sidemc.net/bonus',
+        voteURL: () => 'https://sidemc.net/bonus',
+        projectName: () => 'Ежедневные бонусы',
+        exampleURL: () => ['https://sidemc.net/bonus', '', ''],
+        parseURL: () => ({id: 'bonus'}),
+        timeout: () => ({hours: 24, minutes: 1}),
+        notRequiredCaptcha: () => true,
+        notRequiredNick: () => true,
+        notRequiredId: () => true,
+        oneProject: () => 1,
+    },
     'mcservers.top': {
         pageURL: project => 'https://mcservers.top/server/' + project.id,
         voteURL: project => 'https://mcservers.top/server/' + project.id,
