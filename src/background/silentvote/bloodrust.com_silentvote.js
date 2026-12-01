@@ -1,5 +1,41 @@
 // noinspection ES6MissingAwait
 
+// Промокод в посте канала: «Промокод: CODE», «Промо — CODE» или «Промик `CODE`».
+// Поиск не выходит за строку; бэктики — это <code> из HTML Telegram
+const BLOODRUST_PROMO_REGEX = /(?:Промокод|Промик|Промо)(?:[^\n—:`]*[—:]\s*|[^\n`]*`)([A-Za-z0-9]{4,10})(?:`|\b)/i
+
+// HTML текста сообщения Telegram → обычный текст: <br> → перевод строки, <code>/<pre> → бэктики
+function bloodrustMessageText(html) {
+    return html
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/?(?:code|pre)\b[^>]*>/gi, '`')
+        .replace(/<[^>]*>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x([\da-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+        .replace(/&amp;/g, '&')
+}
+
+// Все промокоды со страницы https://t.me/s/bloodrust: [{code, messageId}] в порядке сообщений
+function extractBloodrustPromoCodes(html) {
+    const found = []
+    // Каждое сообщение начинается с data-post="bloodrust/ID" — делим страницу по нему
+    const parts = html.split(/data-post="bloodrust\/(\d+)"/)
+    for (let i = 1; i < parts.length; i += 2) {
+        const messageId = parseInt(parts[i], 10)
+        const textMatch = parts[i + 1].match(
+            /<div[^>]*class="[^"]*\btgme_widget_message_text\b[^"]*"[^>]*>([\s\S]*?)<\/div>/,
+        )
+        if (!textMatch) continue
+        const promoMatch = bloodrustMessageText(textMatch[1]).match(BLOODRUST_PROMO_REGEX)
+        if (promoMatch) found.push({code: promoMatch[1], messageId})
+    }
+    return found
+}
+
 self['silentVote_bloodrust.com'] = async function (project) {
     // Only run silent vote for promo code tasks
     if (project.id !== 'promo code') {
@@ -9,8 +45,6 @@ self['silentVote_bloodrust.com'] = async function (project) {
 
     // Use the same logic as bloodrust.com-promo
     console.log('[bloodrust.com-silent] Начало silent vote для promo code')
-
-    const PROMO_REGEX = /(?:Промокод|Промик|Промо).*?(?::|—)\s*([A-Za-z0-9]{5,10})/i
 
     try {
         // Step 1: Check wipe calendar
@@ -108,80 +142,20 @@ self['silentVote_bloodrust.com'] = async function (project) {
         const html = await telegramResponse.text()
         console.log('[bloodrust.com-silent] Получен HTML, длина:', html.length)
 
+        const foundPromoCodes = extractBloodrustPromoCodes(html)
+        console.log('[bloodrust.com-silent] Найдено промокодов:', foundPromoCodes.length, foundPromoCodes)
+
+        // Самый свежий — с наибольшим ID сообщения
         let promoCode = null
         let highestMessageId = 0
-
-        console.log('[bloodrust.com-silent] Поиск промокодов по ID сообщений...')
-
-        // First, let's find all message blocks with simpler regex
-        const simpleMessageRegex =
-            /<div[^>]*class="[^"]*tgme_widget_message[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/gi
-        const messageBlocks = html.matchAll(simpleMessageRegex)
-
-        let messageCount = 0
-        const foundPromoCodes = []
-
-        for (const messageBlock of messageBlocks) {
-            messageCount++
-            const messageHtml = messageBlock[1]
-
-            // Extract message ID from any link in the message pointing to t.me/bloodrust/ID
-            const linkMatch = messageHtml.match(/https:\/\/t\.me\/bloodrust\/(\d+)/)
-            const messageId = linkMatch ? parseInt(linkMatch[1], 10) : 0
-
-            // Extract message text
-            const textMatch = messageHtml.match(
-                /<div[^>]*class="[^"]*tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/,
-            )
-            if (!textMatch) continue
-
-            const messageText = textMatch[1]
-            const cleanText = messageText
-                .replace(/<[^>]*>/g, ' ')
-                .replace(/&nbsp;/g, ' ')
-                .replace(/&#\d+;/g, '')
-                .trim()
-
-            // Try to find promo code
-            const promoMatch = cleanText.match(PROMO_REGEX)
-
-            if (promoMatch && promoMatch[1]) {
-                const foundCode = promoMatch[1]
-                foundPromoCodes.push({
-                    code: foundCode,
-                    messageId: messageId,
-                    text: cleanText.substring(0, 100),
-                })
-
-                console.log(
-                    '[bloodrust.com-silent] Найден промокод:',
-                    foundCode,
-                    'ID сообщения:',
-                    messageId || 'не найден',
-                )
-
-                // Keep track of the promo code with highest message ID (newest)
-                if (messageId > 0 && messageId > highestMessageId) {
-                    highestMessageId = messageId
-                    promoCode = foundCode
-                }
+        for (const {code, messageId} of foundPromoCodes) {
+            if (messageId > highestMessageId) {
+                highestMessageId = messageId
+                promoCode = code
             }
         }
-
-        console.log('[bloodrust.com-silent] Проверено сообщений:', messageCount)
-        console.log('[bloodrust.com-silent] Найдено промокодов:', foundPromoCodes.length)
-
         if (promoCode) {
-            console.log(
-                '[bloodrust.com-silent] ✓ Выбран самый свежий промокод:',
-                promoCode,
-                'ID сообщения:',
-                highestMessageId,
-            )
-        } else if (foundPromoCodes.length > 0) {
-            // Fallback: if no message IDs found, take the last promo code in the HTML (likely newest)
-            promoCode = foundPromoCodes[foundPromoCodes.length - 1].code
-            console.log('[bloodrust.com-silent] ⚠ ID сообщений не найдены, выбран последний промокод:', promoCode)
+            console.log('[bloodrust.com-silent] ✓ Выбран самый свежий промокод:', promoCode, 'ID:', highestMessageId)
         }
 
         if (!promoCode) {
